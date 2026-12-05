@@ -151,9 +151,9 @@
 			<p class="text-xs text-slate-500">
 				{TASTING_PARTICIPANTS.min} bis {TASTING_PARTICIPANTS.max} Personen, dich selbst eingeschlossen.
 				Wer fehlt, legst du vorher unter
-				<a href={resolve('/admin')} class="font-medium text-brand underline hover:text-brand-hover"
-					>Admin</a
-				> an.
+				<a href={resolve('/admin')} class="font-medium text-brand underline hover:text-brand-hover">
+					Admin
+				</a> an.
 			</p>
 			<ul class="divide-y divide-slate-200 rounded-lg border border-slate-300">
 				{#each data.users as u (u.id)}

@@ -32,8 +32,9 @@
 				<ol class="space-y-2">
 					{#each distilleries.podium as place (place.place)}
 						<li class="flex items-start gap-3">
-							<span class="text-2xl leading-none" aria-hidden="true">{MEDALS[place.place - 1]}</span
-							>
+							<span class="text-2xl leading-none" aria-hidden="true">
+								{MEDALS[place.place - 1]}
+							</span>
 							<div class="min-w-0">
 								<p class="font-medium">
 									Platz {place.place} · {formatCount(place.count, 'Flasche', 'Flaschen')}

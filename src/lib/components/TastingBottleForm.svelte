@@ -297,9 +297,9 @@
 			</div>
 
 			<div class="space-y-1">
-				<label for={id('bottling')} class="block text-sm font-medium text-slate-700"
-					>Abfüllung</label
-				>
+				<label for={id('bottling')} class="block text-sm font-medium text-slate-700">
+					Abfüllung
+				</label>
 				<input
 					id={id('bottling')}
 					name="bottling"
@@ -337,9 +337,9 @@
 			</div>
 
 			<div class="space-y-1">
-				<label for={id('abv')} class="block text-sm font-medium text-slate-700"
-					>Alkohol in % *</label
-				>
+				<label for={id('abv')} class="block text-sm font-medium text-slate-700">
+					Alkohol in % *
+				</label>
 				<input
 					id={id('abv')}
 					name="abv"

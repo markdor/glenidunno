@@ -126,8 +126,9 @@
 			<table class="w-full text-sm">
 				<thead>
 					<tr>
-						<th scope="col" class="sticky left-0 bg-white"><span class="sr-only">Kennzahl</span></th
-						>
+						<th scope="col" class="sticky left-0 bg-white">
+							<span class="sr-only">Kennzahl</span>
+						</th>
 						{#each people.persons as person (person.name)}
 							<th scope="col" class="px-1.5 pb-2 text-right align-bottom font-semibold break-words">
 								{person.name}
