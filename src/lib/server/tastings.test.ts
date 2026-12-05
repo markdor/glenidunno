@@ -31,6 +31,7 @@ import {
 	getDashboardTasting,
 	getHistory,
 	getParticipantView,
+	getPresentationDownload,
 	getPresentationForParticipant,
 	getSharedBottle,
 	getSharedPresentation,
@@ -1479,9 +1480,15 @@ describe('presentations', () => {
 		saveBottle(db, ctx.anna, 1, bottle(), ENTRY, DECK);
 		const bottleId = bottleRow().id;
 
+		// The owner gets the name and the id for the own download, nobody else.
 		const own = getParticipantView(db, ctx.anna, ENTRY);
-		expect(own.phase === 'entry' && own.bottles[0].presentationName).toBe(DECK.name);
-		expect(JSON.stringify(getParticipantView(db, ctx.ben, ENTRY))).not.toContain('Uigeadail');
+		expect(own.phase === 'entry' && own.bottles[0].presentation).toEqual({
+			bottleId,
+			name: DECK.name
+		});
+		const othersEntry = JSON.stringify(getParticipantView(db, ctx.ben, ENTRY));
+		expect(othersEntry).not.toContain('Uigeadail');
+		expect(othersEntry).not.toContain(bottleId);
 
 		// The slides are shown during the tasting: linked, but under no name yet.
 		const order = getParticipantView(db, ctx.ben, ORDER);
@@ -1535,28 +1542,49 @@ describe('presentations', () => {
 		saveBottle(db, ctx.anna, 1, bottle(), ENTRY, DECK);
 		const bottleId = bottleRow().id;
 
-		// Not even the owner during entry: the bottles are still being entered.
+		// The viewer: not even the owner during entry, the bottles are still being entered.
 		expect(getPresentationForParticipant(db, ctx.anna, bottleId, ENTRY)).toBeNull();
 		expect(getPresentationForParticipant(db, ctx.ben, bottleId, ENTRY)).toBeNull();
 
 		// Until the reveal under the stored name: the original one may reveal the whisky.
-		expect(getPresentationForParticipant(db, ctx.ben, bottleId, ORDER)).toEqual({
-			file: DECK_FILE,
-			name: DECK_FILE
-		});
+		const order = { file: DECK_FILE, name: DECK_FILE };
 		const stored = { file: DECK_FILE, name: DECK.name };
-		expect(getPresentationForParticipant(db, ctx.ben, bottleId, REVEALED)).toEqual(stored);
+		for (const get of [getPresentationForParticipant, getPresentationDownload]) {
+			expect(get(db, ctx.ben, bottleId, ORDER)).toEqual(order);
+			expect(get(db, ctx.anna, bottleId, ORDER)).toEqual(order);
+			expect(get(db, ctx.ben, bottleId, REVEALED)).toEqual(stored);
+		}
 
 		// Other tastings, unknown bottles and bottles without presentation: null.
-		expect(getPresentationForParticipant(db, other.anna, bottleId, REVEALED)).toBeNull();
-		expect(getPresentationForParticipant(db, ctx.ben, 'nope', REVEALED)).toBeNull();
 		saveBottle(db, ctx.ben, 1, bottle({ alias: 'Blume' }), ENTRY);
 		const withoutDeck = db
 			.select()
 			.from(schema.tastingBottle)
 			.all()
 			.find((b) => b.alias === 'Blume')!;
-		expect(getPresentationForParticipant(db, ctx.anna, withoutDeck.id, REVEALED)).toBeNull();
+		for (const get of [getPresentationForParticipant, getPresentationDownload]) {
+			for (const now of [ENTRY, REVEALED]) {
+				expect(get(db, other.anna, bottleId, now)).toBeNull();
+				expect(get(db, ctx.ben, 'nope', now)).toBeNull();
+			}
+			expect(get(db, ctx.anna, withoutDeck.id, REVEALED)).toBeNull();
+			expect(get(db, ctx.ben, withoutDeck.id, ENTRY)).toBeNull();
+		}
+	});
+
+	it('lets only the owner download the own file during entry, under its original name', () => {
+		const ctx = setup();
+		saveBottle(db, ctx.anna, 1, bottle(), ENTRY, DECK);
+		const bottleId = bottleRow().id;
+
+		// To check the right version is uploaded – the form shows the name anyway.
+		expect(getPresentationDownload(db, ctx.anna, bottleId, ENTRY)).toEqual({
+			file: DECK_FILE,
+			name: DECK.name
+		});
+		// Another participant of the same tasting knowing the id: nothing.
+		expect(getPresentationDownload(db, ctx.ben, bottleId, ENTRY)).toBeNull();
+		expect(getPresentationDownload(db, ctx.cem, bottleId, ENTRY)).toBeNull();
 	});
 
 	it('lists the stored files of a tasting for the cleanup after deleting it', () => {
@@ -2450,7 +2478,7 @@ describe('facts tastings', () => {
 			phase: 'entry',
 			algorithm: 'facts',
 			bottles: [
-				{ slot: 1, alias: 'Bernstein', presentationName: null, facts: factsBottle().facts },
+				{ slot: 1, alias: 'Bernstein', presentation: null, facts: factsBottle().facts },
 				{ slot: 2, alias: 'Rätsel' }
 			]
 		});

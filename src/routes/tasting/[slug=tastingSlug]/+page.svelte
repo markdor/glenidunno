@@ -117,6 +117,7 @@
 			<TastingBottleForm
 				{slot}
 				bottle={view.bottles.find((b) => b.slot === slot) ?? null}
+				{presentationHref}
 				result={form?.action === 'save' && form.slot === slot && form !== dismissed ? form : null}
 				onremove={hideSlot}
 				distilleryNames={view.distilleryNames}

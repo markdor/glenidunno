@@ -528,9 +528,10 @@ describe('participant page save with a presentation', () => {
 		});
 		expect(await storedFiles()).toEqual([DECK_FILE]);
 		expect(await content(DECK_FILE)).toEqual(deckBytes);
-		// The owner sees the name of the uploaded file during entry.
+		// The owner sees the name of the uploaded file during entry, with the id
+		// for the own download.
 		expect(loadFor(ANNA).view).toMatchObject({
-			bottles: [{ presentationName: 'Ardbeg.pptx' }]
+			bottles: [{ presentation: { bottleId: bottleRow().id, name: 'Ardbeg.pptx' } }]
 		});
 	});
 

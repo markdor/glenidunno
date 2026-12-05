@@ -1657,11 +1657,12 @@ export function listPresentationFiles(db: Db, tastingId: string): string[] {
 		.flatMap((row) => (row.file ? [row.file] : []));
 }
 
-/** Stored presentation of a bottle plus the tasting it belongs to. */
+/** Stored presentation of a bottle plus the tasting and participant it belongs to. */
 function findPresentation(db: Db, bottleId: string) {
 	const row = db
 		.select({
 			tastingId: tastingParticipant.tastingId,
+			participantId: tastingBottle.participantId,
 			file: tastingBottle.presentationFile,
 			name: tastingBottle.presentationName
 		})
@@ -1670,16 +1671,39 @@ function findPresentation(db: Db, bottleId: string) {
 		.where(eq(tastingBottle.id, bottleId))
 		.get();
 	return row?.file && row.name
-		? { tastingId: row.tastingId, file: row.file, name: row.name }
+		? { tastingId: row.tastingId, participantId: row.participantId, file: row.file, name: row.name }
 		: null;
 }
 
 /**
- * Presentation download from the participant page: only for bottles of the
- * participant's tasting and only from the order on – the slides are shown
- * during the tasting. Until the reveal the download is named after the stored
- * file (date + alias), not the original name, which may reveal the whisky.
- * `null` for everything else, so the route answers a uniform 404.
+ * Only bottles of the participant's tasting, and from the order on – the
+ * slides are shown during the tasting. Until the reveal named after the
+ * stored file (date + alias), not the original name, which may reveal the
+ * whisky. During entry nothing, unless `ownDuringEntry`: then the owner gets
+ * the own file under its original name, which the form shows them anyway.
+ */
+function presentationFor(
+	db: Db,
+	holder: Participant,
+	bottleId: string,
+	now: Date,
+	ownDuringEntry: boolean
+): StoredPresentation | null {
+	const found = findPresentation(db, bottleId);
+	if (!found || found.tastingId !== holder.tastingId) return null;
+	const phase = getTastingPhase(holder.tastingDate, now, holder);
+	if (phase === 'entry') {
+		return ownDuringEntry && found.participantId === holder.id
+			? { file: found.file, name: found.name }
+			: null;
+	}
+	return { file: found.file, name: phase === 'revealed' ? found.name : found.file };
+}
+
+/**
+ * Presentation for the viewer and its PDF: from the order on only (see
+ * presentationFor), not even the owner during entry. `null` for everything
+ * else, so the routes answer a uniform 404 or redirect.
  */
 export function getPresentationForParticipant(
 	db: Db,
@@ -1687,11 +1711,23 @@ export function getPresentationForParticipant(
 	bottleId: string,
 	now: Date = new Date()
 ): StoredPresentation | null {
-	const found = findPresentation(db, bottleId);
-	if (!found || found.tastingId !== holder.tastingId) return null;
-	const phase = getTastingPhase(holder.tastingDate, now, holder);
-	if (phase === 'entry') return null;
-	return { file: found.file, name: phase === 'revealed' ? found.name : found.file };
+	return presentationFor(db, holder, bottleId, now, false);
+}
+
+/**
+ * Presentation download from the participant page: like the viewer from the
+ * order on, and during entry the owner's own file under its original name –
+ * to check the right version is uploaded (issue #65). Only the download: the
+ * viewer would convert office files before the order. `null` for everything
+ * else, so the route answers a uniform 404.
+ */
+export function getPresentationDownload(
+	db: Db,
+	holder: Participant,
+	bottleId: string,
+	now: Date = new Date()
+): StoredPresentation | null {
+	return presentationFor(db, holder, bottleId, now, true);
 }
 
 // ── Share links ─────────────────────────────────────────────────────────────
@@ -1896,12 +1932,13 @@ export function findParticipant(db: Db, slug: string, userId: string): Participa
 }
 
 /**
- * The participant's own bottle during entry, incl. the name of an uploaded
- * presentation – with the sliders or the facts, by the tasting's algorithm.
+ * The participant's own bottle during entry, incl. an uploaded presentation
+ * (its id for the owner's download, its original name) – with the sliders or
+ * the facts, by the tasting's algorithm.
  */
 export type OwnBottle = (TastingBottle | FactsBottle) & {
 	slot: number;
-	presentationName: string | null;
+	presentation: { bottleId: string; name: string } | null;
 };
 
 /**
@@ -1982,7 +2019,8 @@ export function getParticipantView(
 			if (hasArchivedBottles(db, holder.tastingId)) {
 				throw archivedBeforeReveal(holder.tastingId, phase);
 			}
-			// Only the participant's own bottles, their facts included.
+			// Only the participant's own bottles, their facts included – so the
+			// bottle ids for the download never belong to someone else.
 			const bottles = db
 				.select({ bottle: tastingBottle, fact: tastingBottleFact })
 				.from(tastingBottle)
@@ -1993,7 +2031,10 @@ export function getParticipantView(
 				.map(({ bottle, fact }): OwnBottle => ({
 					slot: bottle.slot,
 					...domainBottle(bottle, fact, holder.tastingAlgorithm, holder.tastingId),
-					presentationName: bottle.presentationFile ? bottle.presentationName : null
+					presentation:
+						bottle.presentationFile && bottle.presentationName
+							? { bottleId: bottle.id, name: bottle.presentationName }
+							: null
 				}));
 			return {
 				phase,
