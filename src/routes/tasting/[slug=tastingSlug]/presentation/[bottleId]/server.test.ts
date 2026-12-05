@@ -114,9 +114,18 @@ afterEach(async () => {
 const notFound = expect.objectContaining({ status: 404, body: { message: 'Not found' } });
 
 describe('presentation download from the participant page', () => {
-	it('is a 404 during entry – for other participants and the owner alike', async () => {
+	it('serves the owner the own file during entry, byte for byte under its original name', async () => {
+		const response = await download(ANNA);
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('content-disposition')).toContain('filename="Ardbeg.pptx"');
+		expect(new Uint8Array(await response.arrayBuffer())).toEqual(deckBytes);
+	});
+
+	it('is a 404 during entry for every other participant, the admin and non-participants', async () => {
 		await expect(download(BEN)).rejects.toEqual(notFound);
-		await expect(download(ANNA)).rejects.toEqual(notFound);
+		await expect(download(ADMIN)).rejects.toEqual(notFound);
+		await expect(download(DORA)).rejects.toEqual(notFound);
 	});
 
 	it('serves the file from the order on, under the stored name until the reveal', async () => {
