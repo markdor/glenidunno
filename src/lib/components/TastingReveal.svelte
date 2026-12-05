@@ -150,8 +150,9 @@
 							<p class="shrink-0 text-sm text-slate-500">
 								Wucht
 								<span class="font-semibold text-slate-900">
-									{#if b.range}<span aria-hidden="true">~</span><span class="sr-only">ungefähr</span
-										>{/if}{formatOneDecimal(b.score)}
+									{#if b.range}
+										<span aria-hidden="true">~</span><span class="sr-only">ungefähr</span>
+									{/if}{formatOneDecimal(b.score)}
 								</span>
 							</p>
 						</div>
