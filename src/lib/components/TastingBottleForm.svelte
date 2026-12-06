@@ -2,6 +2,7 @@
 	import type { SubmitFunction } from '@sveltejs/kit';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import type { ResolvedPathname } from '$app/types';
 	import { nameKey } from '$lib/distilleryNames';
 	import {
 		formatSmokeGroupRange,
@@ -42,11 +43,18 @@
 		result = null,
 		onremove,
 		distilleryNames = [],
-		algorithm = 'taste'
+		algorithm = 'taste',
+		presentationHref
 	}: {
 		slot: number;
-		bottle: ((TastingBottle | FactsBottle) & { presentationName?: string | null }) | null;
+		bottle:
+			| ((TastingBottle | FactsBottle) & {
+					presentation?: { bottleId: string; name: string } | null;
+			  })
+			| null;
 		result?: SaveResult;
+		/** Download of the uploaded presentation – the owner may check it during entry. */
+		presentationHref?: (bottleId: string) => ResolvedPathname;
 		/** Hides the card: right away if never saved, once the server removed it otherwise. */
 		onremove?: (slot: number) => void;
 		/** Input help: the distilleries of the revealed tastings, one spelling each. */
@@ -124,11 +132,16 @@
 		presentation: `Höchstens ${MAX_PRESENTATION_MB} MB und ein Dateiname mit höchstens ${TASTING_PRESENTATION_NAME_LENGTH.max} Zeichen`
 	};
 
+	// A newly picked file only replaces the uploaded one once saved: until then
+	// the download link keeps serving the saved version, and a hint says so.
+	let picked = $state(false);
+
 	// Checked in the browser before a large file travels to the server, which
 	// checks again (and would refuse the request as too large anyway).
 	function checkPresentationSize(event: Event & { currentTarget: HTMLInputElement }) {
 		const input = event.currentTarget;
 		const file = input.files?.[0];
+		picked = Boolean(file);
 		input.setCustomValidity(
 			file && file.size > TASTING_PRESENTATION_MAX_BYTES
 				? `Die Datei ist größer als ${MAX_PRESENTATION_MB} MB.`
@@ -153,6 +166,7 @@
 				// The upload is saved – don't send the same file again next time.
 				const fileInput = formElement.querySelector<HTMLInputElement>('input[type="file"]');
 				if (fileInput) fileInput.value = '';
+				picked = false;
 				toast.show('success', `Flasche ${slot} gespeichert.`);
 			} else if (actionResult.type === 'failure' && actionResult.data?.reload) {
 				// The entry phase ended while the page was open: the error toast
@@ -435,10 +449,31 @@
 			/>
 			<p id={id('presentation-hint')} class="text-xs text-slate-500">
 				Optional, z. B. PowerPoint, höchstens {MAX_PRESENTATION_MB} MB. Alle können sie ab der Reihenfolge
-				ansehen und herunterladen, den Dateinamen sehen sie erst bei der Auflösung.
+				ansehen und herunterladen, den Dateinamen sehen sie erst bei der Auflösung. Du selbst kannst sie
+				schon vorher herunterladen.
 			</p>
-			{#if bottle?.presentationName}
-				<p class="text-sm break-all text-slate-700">Hochgeladen: {bottle.presentationName}</p>
+			{#if bottle?.presentation}
+				<p class="text-sm break-all text-slate-700">
+					Hochgeladen:
+					{#if presentationHref}
+						<!-- The download is served as an attachment by a +server.ts route:
+						     `download` keeps the client router out of it. -->
+						<a
+							href={presentationHref(bottle.presentation.bottleId)}
+							download
+							class="inline-block py-1 font-medium text-brand underline hover:text-brand-hover"
+						>
+							{bottle.presentation.name}
+						</a>
+					{:else}
+						{bottle.presentation.name}
+					{/if}
+				</p>
+				{#if picked}
+					<p class="text-xs text-sky-700">
+						Die neue Datei ersetzt die hochgeladene erst mit „Flasche {slot} speichern“.
+					</p>
+				{/if}
 				<label class="flex items-center gap-2 py-1 text-sm text-slate-700">
 					<input
 						name="removePresentation"

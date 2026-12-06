@@ -128,6 +128,22 @@ describe('Tasting participant page', () => {
 		await expect.element(second.getByLabelText('Synonym *')).toHaveValue('Nebel');
 	});
 
+	test('links the own uploaded presentation for download during entry', async () => {
+		renderView({
+			phase: 'entry',
+			tasting,
+			participant: { username: 'Anna' },
+			bottles: [{ ...savedBottle, presentation: { bottleId: 'b1', name: 'Ardbeg.pptx' } }]
+		});
+
+		const link = page.getByRole('form', { name: 'Flasche 1' }).getByRole('link', {
+			name: 'Ardbeg.pptx'
+		});
+		await expect.element(link).toHaveAttribute('href', `/tasting/${SLUG}/presentation/b1`);
+		await expect.element(link).toHaveAttribute('download');
+		expect(page.getByRole('link', { name: /ansehen/i }).elements()).toHaveLength(0);
+	});
+
 	test('gives every card the distilleries of the revealed tastings as input help', async () => {
 		renderView({
 			phase: 'entry',
@@ -478,7 +494,7 @@ describe('Tasting participant page', () => {
 						whiskybaseUrl: null,
 						abv: 58,
 						facts,
-						presentationName: null
+						presentation: null
 					}
 				],
 				distilleryNames: []

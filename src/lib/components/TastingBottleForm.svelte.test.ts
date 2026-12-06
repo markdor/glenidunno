@@ -2,6 +2,7 @@ import { describe, test, expect, beforeEach, afterEach, vi, type MockInstance } 
 import { render } from 'vitest-browser-svelte';
 import { page } from 'vitest/browser';
 import type { SubmitFunction } from '@sveltejs/kit';
+import type { ResolvedPathname } from '$app/types';
 
 // enhance is replaced so the submit callbacks can be driven directly – the
 // real one would need a running SvelteKit client for update()/invalidateAll().
@@ -236,16 +237,62 @@ describe('TastingBottleForm', () => {
 			).toHaveLength(0);
 		});
 
+		const deck = { bottleId: 'b1', name: 'Ardbeg.pptx' };
+		const presentationHref = (bottleId: string) =>
+			`/tasting/fluffy-otter/presentation/${bottleId}` as ResolvedPathname;
+
 		test('shows an uploaded presentation and offers to remove it', async () => {
-			render(TastingBottleForm, {
-				slot: 1,
-				bottle: { ...saved, presentationName: 'Ardbeg.pptx' }
-			});
+			render(TastingBottleForm, { slot: 1, bottle: { ...saved, presentation: deck } });
 
 			await expect.element(page.getByText('Hochgeladen: Ardbeg.pptx')).toBeVisible();
 			await expect
 				.element(page.getByRole('checkbox', { name: 'Präsentation entfernen' }))
 				.not.toBeChecked();
+			// Without a download route only the name.
+			expect(page.getByRole('link').elements()).toHaveLength(0);
+		});
+
+		test('lets the owner download the uploaded presentation', async () => {
+			render(TastingBottleForm, {
+				slot: 1,
+				bottle: { ...saved, presentation: deck },
+				presentationHref
+			});
+
+			const link = page.getByRole('link', { name: 'Ardbeg.pptx' });
+			await expect.element(link).toHaveAttribute('href', '/tasting/fluffy-otter/presentation/b1');
+			await expect.element(link).toHaveAttribute('download');
+			await expect.element(page.getByText(/schon vorher herunterladen/)).toBeVisible();
+		});
+
+		test('says a newly picked file only replaces the uploaded one once saved', async () => {
+			render(TastingBottleForm, {
+				slot: 1,
+				bottle: { ...saved, presentation: deck },
+				presentationHref
+			});
+			const hint = page.getByText(
+				'Die neue Datei ersetzt die hochgeladene erst mit „Flasche 1 speichern“.'
+			);
+			expect(hint.elements()).toHaveLength(0);
+
+			chooseFile(new File([new Uint8Array(10)], 'Ardbeg-v2.pptx'));
+			await expect.element(hint).toBeVisible();
+			// The link keeps serving the saved version.
+			await expect
+				.element(page.getByRole('link', { name: 'Ardbeg.pptx' }))
+				.toHaveAttribute('href', '/tasting/fluffy-otter/presentation/b1');
+
+			await runSubmit({ type: 'success', status: 200, data: { saved: true } });
+			await expect.element(hint).not.toBeInTheDocument();
+		});
+
+		test('gives no replace hint without an uploaded presentation', async () => {
+			render(TastingBottleForm, { slot: 1, bottle: saved, presentationHref });
+
+			chooseFile(new File([new Uint8Array(10)], 'deck.pptx'));
+			await expect.element(page.getByLabelText('Präsentation')).toBeVisible();
+			expect(page.getByText(/Die neue Datei ersetzt/).elements()).toHaveLength(0);
 		});
 
 		test('refuses a file above 30 MB already in the browser', async () => {
